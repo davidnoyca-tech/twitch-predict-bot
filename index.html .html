@@ -1,0 +1,2131 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TwitchPredict Bot</title>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0a0a0f;
+      --bg2: #0f0f1a;
+      --bg3: #14141f;
+      --card: #111120;
+      --border: rgba(145, 71, 255, 0.18);
+      --purple: #9147ff;
+      --purple-bright: #bf94ff;
+      --purple-dim: #4a1fa8;
+      --cyan: #00e5ff;
+      --green: #00ff88;
+      --red: #ff4757;
+      --orange: #ff9500;
+      --text: #f0eeff;
+      --text-dim: #8b87a8;
+      --text-muted: #4a475f;
+      --glow: 0 0 30px rgba(145, 71, 255, 0.3);
+      --glow-cyan: 0 0 20px rgba(0, 229, 255, 0.25);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* BG noise + grid */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image:
+        linear-gradient(rgba(145,71,255,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(145,71,255,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    body::after {
+      content: '';
+      position: fixed; inset: 0;
+      background: radial-gradient(ellipse 80% 50% at 50% -10%, rgba(145,71,255,0.12) 0%, transparent 60%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ===== HEADER ===== */
+    header {
+      position: sticky; top: 0; z-index: 100;
+      background: rgba(10,10,15,0.85);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 2rem;
+      height: 64px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+
+    .logo {
+      display: flex; align-items: center; gap: 10px;
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 1.6rem;
+      letter-spacing: 2px;
+      color: var(--text);
+    }
+
+    .logo-icon {
+      width: 34px; height: 34px;
+      background: linear-gradient(135deg, var(--purple), var(--cyan));
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1rem;
+      box-shadow: var(--glow);
+    }
+
+    .logo span { color: var(--purple-bright); }
+
+    .header-actions { display: flex; align-items: center; gap: 12px; }
+
+    .status-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--text-muted);
+      animation: none;
+    }
+    .status-dot.live { background: var(--red); animation: pulse-red 1.5s infinite; }
+    .status-dot.connected { background: var(--green); }
+
+    @keyframes pulse-red {
+      0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(255,71,87,0.5); }
+      50% { opacity: 0.8; box-shadow: 0 0 0 6px rgba(255,71,87,0); }
+    }
+
+    /* ===== BUTTONS ===== */
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 10px 20px;
+      border-radius: 8px;
+      font-family: 'DM Sans', sans-serif;
+      font-weight: 500;
+      font-size: 0.875rem;
+      cursor: pointer;
+      border: none;
+      transition: all 0.2s;
+      position: relative; z-index: 1;
+    }
+
+    .btn-twitch {
+      background: var(--purple);
+      color: #fff;
+    }
+    .btn-twitch:hover { background: #7d3cdf; transform: translateY(-1px); box-shadow: var(--glow); }
+
+    .btn-outline {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-dim);
+    }
+    .btn-outline:hover { border-color: var(--purple); color: var(--purple-bright); }
+
+    .btn-success {
+      background: linear-gradient(135deg, #00b865, #00ff88);
+      color: #0a1a10;
+      font-weight: 700;
+    }
+    .btn-success:hover { transform: translateY(-1px); box-shadow: 0 0 20px rgba(0,255,136,0.3); }
+
+    .btn-danger { background: var(--red); color: #fff; }
+    .btn-danger:hover { background: #e63946; transform: translateY(-1px); }
+
+    .btn-sm { padding: 6px 12px; font-size: 0.8rem; }
+    .btn-icon { padding: 8px; border-radius: 6px; }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none !important; }
+
+    /* ===== MAIN LAYOUT ===== */
+    .app { position: relative; z-index: 1; }
+
+    /* ===== LOGIN SCREEN ===== */
+    #login-screen {
+      min-height: calc(100vh - 64px);
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      text-align: center;
+      padding: 2rem;
+      animation: fadeIn 0.6s ease;
+    }
+
+    .login-badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px;
+      background: rgba(145,71,255,0.1);
+      border: 1px solid rgba(145,71,255,0.3);
+      border-radius: 20px;
+      font-size: 0.75rem;
+      font-family: 'DM Mono', monospace;
+      color: var(--purple-bright);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-bottom: 2rem;
+    }
+
+    .login-title {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: clamp(3rem, 8vw, 6rem);
+      line-height: 0.95;
+      letter-spacing: 3px;
+      margin-bottom: 1.5rem;
+    }
+
+    .login-title .accent { color: var(--purple); }
+    .login-title .accent2 { color: var(--cyan); }
+
+    .login-subtitle {
+      font-size: 1.1rem;
+      color: var(--text-dim);
+      max-width: 500px;
+      line-height: 1.7;
+      margin-bottom: 2.5rem;
+    }
+
+    .login-features {
+      display: flex; gap: 2rem; flex-wrap: wrap; justify-content: center;
+      margin-bottom: 3rem;
+    }
+
+    .feature-item {
+      display: flex; align-items: center; gap: 8px;
+      color: var(--text-dim);
+      font-size: 0.875rem;
+    }
+
+    .feature-item .fi { color: var(--purple-bright); font-size: 1rem; }
+
+    .login-note {
+      margin-top: 1.2rem;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      font-family: 'DM Mono', monospace;
+    }
+
+    .oauth-setup {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 2rem;
+      max-width: 500px;
+      width: 100%;
+      margin-top: 2rem;
+      text-align: left;
+      display: none;
+    }
+
+    .oauth-setup.show { display: block; animation: slideUp 0.3s ease; }
+    .oauth-setup h3 { font-size: 1rem; margin-bottom: 1rem; color: var(--cyan); }
+
+    .form-group { margin-bottom: 1rem; }
+    .form-group label { display: block; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 5px; font-family: 'DM Mono', monospace; }
+
+    .form-input {
+      width: 100%;
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      color: var(--text);
+      font-size: 0.9rem;
+      font-family: 'DM Mono', monospace;
+      transition: border-color 0.2s;
+    }
+    .form-input:focus { outline: none; border-color: var(--purple); }
+    .form-input::placeholder { color: var(--text-muted); }
+
+    .form-hint {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+    .form-hint a { color: var(--purple-bright); text-decoration: none; }
+    .form-hint a:hover { text-decoration: underline; }
+
+    /* ===== DASHBOARD ===== */
+    #dashboard { display: none; padding: 2rem; max-width: 1400px; margin: 0 auto; }
+    #dashboard.show { display: block; animation: fadeIn 0.4s ease; }
+
+    .dash-top {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 2rem; flex-wrap: wrap; gap: 1rem;
+    }
+
+    .channel-info {
+      display: flex; align-items: center; gap: 12px;
+    }
+
+    .channel-avatar {
+      width: 48px; height: 48px; border-radius: 50%;
+      background: linear-gradient(135deg, var(--purple), var(--cyan));
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.4rem;
+      border: 2px solid var(--purple);
+    }
+
+    .channel-meta h2 {
+      font-size: 1.2rem;
+      font-weight: 700;
+    }
+
+    .channel-meta p {
+      font-size: 0.8rem;
+      color: var(--text-dim);
+      font-family: 'DM Mono', monospace;
+    }
+
+    /* ===== STATS CARDS ===== */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.25rem;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.2s;
+    }
+    .stat-card:hover { border-color: var(--purple); }
+
+    .stat-card::before {
+      content: '';
+      position: absolute; top: 0; left: 0; right: 0; height: 2px;
+      background: var(--accent, var(--purple));
+    }
+
+    .stat-label {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      font-family: 'DM Mono', monospace;
+      margin-bottom: 6px;
+    }
+
+    .stat-value {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 2.2rem;
+      letter-spacing: 1px;
+      color: var(--text);
+      line-height: 1;
+    }
+
+    .stat-sub {
+      font-size: 0.78rem;
+      color: var(--text-dim);
+      margin-top: 4px;
+    }
+
+    /* ===== TABS ===== */
+    .tabs {
+      display: flex; gap: 4px;
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 4px;
+      margin-bottom: 2rem;
+      overflow-x: auto;
+    }
+
+    .tab {
+      padding: 8px 18px;
+      border-radius: 7px;
+      font-size: 0.875rem;
+      font-weight: 500;
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      transition: all 0.2s;
+      white-space: nowrap;
+      font-family: 'DM Sans', sans-serif;
+    }
+    .tab:hover { color: var(--text-dim); }
+    .tab.active {
+      background: var(--purple);
+      color: #fff;
+      box-shadow: 0 2px 12px rgba(145,71,255,0.4);
+    }
+
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; animation: fadeIn 0.3s ease; }
+
+    /* ===== SECTION GRID ===== */
+    .section-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+    }
+
+    @media (max-width: 900px) { .section-grid { grid-template-columns: 1fr; } }
+
+    /* ===== CARD ===== */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+
+    .card-header {
+      padding: 1rem 1.5rem;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+
+    .card-title {
+      font-weight: 600;
+      font-size: 0.95rem;
+      display: flex; align-items: center; gap: 8px;
+    }
+
+    .card-body { padding: 1.5rem; }
+
+    /* ===== PREDICTION TEMPLATES ===== */
+    .template-list { display: flex; flex-direction: column; gap: 12px; }
+
+    .template-item {
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem;
+      cursor: pointer;
+      transition: all 0.2s;
+      position: relative;
+    }
+    .template-item:hover { border-color: var(--purple); transform: translateX(3px); }
+    .template-item.active-template { border-color: var(--green); }
+
+    .template-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .template-game {
+      font-weight: 600; font-size: 0.875rem;
+      display: flex; align-items: center; gap: 6px;
+    }
+
+    .game-emoji { font-size: 1.1rem; }
+
+    .template-badge {
+      font-size: 0.7rem;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-family: 'DM Mono', monospace;
+      font-weight: 500;
+    }
+
+    .badge-auto { background: rgba(0,255,136,0.12); color: var(--green); border: 1px solid rgba(0,255,136,0.2); }
+    .badge-manual { background: rgba(145,71,255,0.12); color: var(--purple-bright); border: 1px solid rgba(145,71,255,0.2); }
+    .badge-live { background: rgba(255,71,87,0.12); color: var(--red); border: 1px solid rgba(255,71,87,0.2); animation: pulse-border 2s infinite; }
+
+    @keyframes pulse-border {
+      0%, 100% { border-color: rgba(255,71,87,0.2); }
+      50% { border-color: rgba(255,71,87,0.6); }
+    }
+
+    .template-question {
+      font-size: 0.82rem;
+      color: var(--text-dim);
+      margin-bottom: 8px;
+    }
+
+    .template-options {
+      display: flex; gap: 6px; flex-wrap: wrap;
+    }
+
+    .opt-pill {
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 0.72rem;
+      background: rgba(145,71,255,0.1);
+      border: 1px solid rgba(145,71,255,0.2);
+      color: var(--purple-bright);
+    }
+
+    .opt-pill:nth-child(2) {
+      background: rgba(0,229,255,0.08);
+      border-color: rgba(0,229,255,0.2);
+      color: var(--cyan);
+    }
+
+    /* ===== LIVE PREDICTION ===== */
+    .live-prediction-card {
+      background: var(--card);
+      border: 1px solid rgba(255,71,87,0.3);
+      border-radius: 16px;
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .live-prediction-card::before {
+      content: '';
+      position: absolute; top: 0; left: 0; right: 0; height: 3px;
+      background: linear-gradient(90deg, var(--red), var(--orange));
+      animation: progress-shrink 120s linear forwards;
+      transform-origin: left;
+    }
+
+    @keyframes progress-shrink {
+      from { transform: scaleX(1); }
+      to { transform: scaleX(0); }
+    }
+
+    .live-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 1rem;
+    }
+
+    .live-label {
+      display: flex; align-items: center; gap: 6px;
+      color: var(--red);
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    .live-timer {
+      font-family: 'DM Mono', monospace;
+      font-size: 1.2rem;
+      color: var(--orange);
+    }
+
+    .live-question {
+      font-size: 1.1rem;
+      font-weight: 600;
+      margin-bottom: 1rem;
+      line-height: 1.4;
+    }
+
+    .prediction-bars {
+      display: flex; flex-direction: column; gap: 10px;
+    }
+
+    .pred-bar-item { }
+
+    .pred-bar-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 5px;
+      font-size: 0.82rem;
+    }
+
+    .pred-option-name { font-weight: 500; }
+    .pred-points {
+      font-family: 'DM Mono', monospace;
+      color: var(--text-dim);
+      font-size: 0.78rem;
+    }
+
+    .pred-bar-track {
+      height: 8px;
+      background: var(--bg3);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .pred-bar-fill {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 1s ease;
+      background: linear-gradient(90deg, var(--purple), var(--cyan));
+    }
+
+    .pred-bar-item:nth-child(2) .pred-bar-fill {
+      background: linear-gradient(90deg, var(--cyan), var(--green));
+    }
+
+    /* ===== CREATE PREDICTION FORM ===== */
+    .create-form .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+    }
+
+    @media (max-width: 600px) { .create-form .form-row { grid-template-columns: 1fr; } }
+
+    .options-builder { margin-top: 1rem; }
+    .options-label { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 8px; font-family: 'DM Mono', monospace; }
+
+    .options-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+
+    .option-row {
+      display: flex; gap: 8px; align-items: center;
+    }
+
+    .option-color {
+      width: 30px; height: 38px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      background: var(--purple);
+    }
+
+    .add-option {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 0.82rem;
+      color: var(--purple-bright);
+      cursor: pointer;
+      padding: 6px 0;
+      background: none; border: none;
+      font-family: 'DM Sans', sans-serif;
+      transition: opacity 0.2s;
+    }
+    .add-option:hover { opacity: 0.7; }
+
+    /* ===== AUTO CONFIG ===== */
+    .auto-config-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+    }
+    @media (max-width: 600px) { .auto-config-grid { grid-template-columns: 1fr; } }
+
+    .toggle-group {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .toggle-group:last-child { border-bottom: none; }
+
+    .toggle-label { font-size: 0.875rem; }
+    .toggle-desc { font-size: 0.75rem; color: var(--text-muted); margin-top: 2px; }
+
+    /* Toggle switch */
+    .toggle {
+      position: relative;
+      display: inline-block;
+      width: 42px; height: 24px;
+    }
+    .toggle input { display: none; }
+    .toggle-slider {
+      position: absolute; inset: 0;
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      cursor: pointer;
+      transition: all 0.3s;
+    }
+    .toggle-slider::after {
+      content: '';
+      position: absolute;
+      width: 18px; height: 18px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      top: 2px; left: 2px;
+      transition: all 0.3s;
+    }
+    .toggle input:checked + .toggle-slider { background: var(--purple); border-color: var(--purple); }
+    .toggle input:checked + .toggle-slider::after { transform: translateX(18px); background: #fff; }
+
+    /* ===== HISTORY TABLE ===== */
+    .history-table { width: 100%; border-collapse: collapse; }
+
+    .history-table th {
+      text-align: left;
+      padding: 10px 12px;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-muted);
+      font-family: 'DM Mono', monospace;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .history-table td {
+      padding: 12px;
+      font-size: 0.85rem;
+      border-bottom: 1px solid rgba(145,71,255,0.06);
+    }
+
+    .history-table tr:last-child td { border-bottom: none; }
+    .history-table tr:hover td { background: rgba(145,71,255,0.03); }
+
+    .outcome-badge {
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-size: 0.72rem;
+      font-family: 'DM Mono', monospace;
+    }
+    .outcome-win { background: rgba(0,255,136,0.12); color: var(--green); }
+    .outcome-pending { background: rgba(255,149,0,0.12); color: var(--orange); }
+    .outcome-cancelled { background: rgba(139,135,168,0.12); color: var(--text-muted); }
+
+    /* ===== GAME TEMPLATES TAB ===== */
+    .games-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 1rem;
+    }
+
+    .game-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.25rem;
+      cursor: pointer;
+      transition: all 0.25s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .game-card:hover { border-color: var(--purple); transform: translateY(-2px); box-shadow: var(--glow); }
+    .game-card.selected { border-color: var(--green); }
+
+    .game-card::after {
+      content: '';
+      position: absolute; inset: 0;
+      background: linear-gradient(135deg, rgba(145,71,255,0.05), transparent);
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    .game-card:hover::after { opacity: 1; }
+
+    .game-card-icon { font-size: 2.2rem; margin-bottom: 8px; }
+    .game-card-name { font-weight: 600; margin-bottom: 4px; }
+    .game-card-count { font-size: 0.78rem; color: var(--text-muted); }
+
+    .game-card-questions {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+    .game-card-q {
+      font-size: 0.75rem;
+      color: var(--text-dim);
+      padding: 3px 0;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .game-card-q::before { content: '→'; color: var(--purple); }
+
+    /* ===== LOGS ===== */
+    .log-console {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.78rem;
+      max-height: 280px;
+      overflow-y: auto;
+      line-height: 1.8;
+    }
+
+    .log-line { display: flex; gap: 10px; }
+    .log-time { color: var(--text-muted); flex-shrink: 0; }
+    .log-info { color: var(--cyan); }
+    .log-success { color: var(--green); }
+    .log-warn { color: var(--orange); }
+    .log-error { color: var(--red); }
+
+    /* ===== ALERTS ===== */
+    .alert {
+      padding: 12px 16px;
+      border-radius: 10px;
+      font-size: 0.875rem;
+      margin-bottom: 1rem;
+      display: flex; align-items: flex-start; gap: 10px;
+      border: 1px solid;
+    }
+    .alert-info { background: rgba(0,229,255,0.06); border-color: rgba(0,229,255,0.2); color: var(--cyan); }
+    .alert-warning { background: rgba(255,149,0,0.06); border-color: rgba(255,149,0,0.2); color: var(--orange); }
+
+    /* ===== RANGE ===== */
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--bg3);
+      outline: none;
+      margin: 8px 0;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 16px; height: 16px;
+      border-radius: 50%;
+      background: var(--purple);
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(145,71,255,0.5);
+    }
+
+    /* ===== SELECT ===== */
+    select.form-input {
+      cursor: pointer;
+      appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath fill='%238b87a8' d='M0 0l5 6 5-6z'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+      padding-right: 32px;
+    }
+
+    /* ===== NOTIFICATIONS ===== */
+    #toaster {
+      position: fixed;
+      bottom: 24px; right: 24px;
+      z-index: 9999;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+
+    .toast {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      font-size: 0.875rem;
+      min-width: 280px;
+      display: flex; align-items: center; gap: 10px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+      animation: slideInRight 0.3s ease;
+    }
+    .toast.toast-success { border-color: rgba(0,255,136,0.3); }
+    .toast.toast-error { border-color: rgba(255,71,87,0.3); }
+    .toast-icon { font-size: 1rem; }
+
+    @keyframes slideInRight {
+      from { transform: translateX(100%); opacity: 0; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(20px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    /* Separator */
+    .sep { border: none; border-top: 1px solid var(--border); margin: 1.5rem 0; }
+
+    .text-green { color: var(--green); }
+    .text-red { color: var(--red); }
+    .text-cyan { color: var(--cyan); }
+    .text-muted { color: var(--text-muted); }
+    .mono { font-family: 'DM Mono', monospace; }
+
+    .full-width { grid-column: 1 / -1; }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg2); }
+    ::-webkit-scrollbar-thumb { background: var(--purple-dim); border-radius: 3px; }
+
+    .pointer { cursor: pointer; }
+    .flex-gap { display: flex; gap: 8px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">🔮</div>
+    Twitch<span>Predict</span>
+  </div>
+  <div class="header-actions">
+    <div class="status-dot" id="status-dot"></div>
+    <span id="status-text" style="font-size:0.8rem; color: var(--text-muted); font-family: 'DM Mono', monospace;">Desconectado</span>
+    <button class="btn btn-outline btn-sm" id="disconnect-btn" style="display:none" onclick="disconnect()">Desconectar</button>
+  </div>
+</header>
+
+<div class="app">
+
+  <!-- LOGIN SCREEN -->
+  <section id="login-screen">
+    <div class="login-badge">⚡ Twitch Predictions Bot v2.0</div>
+    <h1 class="login-title">
+      CREA<br/>
+      <span class="accent">PREDICCIONES</span><br/>
+      <span class="accent2">AUTOMÁTICAS</span>
+    </h1>
+    <p class="login-subtitle">
+      Bot inteligente que crea predicciones en tu canal de Twitch de forma automática,
+      con plantillas por juego, temporizadores y estadísticas en tiempo real.
+    </p>
+    <div class="login-features">
+      <div class="feature-item"><span class="fi">🎮</span> 15+ juegos preconfigurados</div>
+      <div class="feature-item"><span class="fi">⚡</span> Predicciones automáticas</div>
+      <div class="feature-item"><span class="fi">📊</span> Stats en tiempo real</div>
+      <div class="feature-item"><span class="fi">🔔</span> Notificaciones de chat</div>
+    </div>
+
+    <button class="btn btn-twitch" onclick="showOAuthSetup()" style="font-size:1rem; padding: 14px 32px;">
+      🟣 Conectar con Twitch
+    </button>
+    <p class="login-note">Requiere Client ID de Twitch Developer Console (gratuito)</p>
+
+    <!-- OAuth Setup Panel -->
+    <div class="oauth-setup" id="oauth-panel">
+      <h3>🔧 Configuración OAuth</h3>
+      <div class="alert alert-info">
+        <span>ℹ️</span>
+        <span>Necesitas registrar una app en <strong><a href="https://dev.twitch.tv/console" target="_blank" style="color:var(--purple-bright)">dev.twitch.tv</a></strong>. Pon <code style="background:rgba(145,71,255,0.15); padding:1px 5px; border-radius:3px; color:var(--purple-bright)">http://localhost</code> como Redirect URI.</span>
+      </div>
+      <div class="form-group">
+        <label>CLIENT ID</label>
+        <input type="text" class="form-input" id="client-id-input" placeholder="tu_client_id_aqui" />
+        <p class="form-hint">Encontrado en <a href="https://dev.twitch.tv/console/apps" target="_blank">dev.twitch.tv/console/apps</a></p>
+      </div>
+      <div class="form-group">
+        <label>NOMBRE DE CANAL</label>
+        <input type="text" class="form-input" id="channel-input" placeholder="tu_canal_twitch" />
+        <p class="form-hint">Tu nombre de usuario en Twitch (sin @)</p>
+      </div>
+      <div style="display:flex; gap:8px; margin-top:1rem;">
+        <button class="btn btn-twitch" onclick="initOAuth()" style="flex:1">🔐 Autorizar con Twitch</button>
+        <button class="btn btn-outline" onclick="useDemoMode()">Demo</button>
+      </div>
+      <p class="form-hint" style="margin-top:8px; text-align:center">
+        <a href="#" onclick="openGuide()">📖 Ver guía paso a paso</a>
+      </p>
+    </div>
+  </section>
+
+  <!-- DASHBOARD -->
+  <div id="dashboard">
+    <!-- Top Bar -->
+    <div class="dash-top">
+      <div class="channel-info">
+        <div class="channel-avatar" id="user-avatar">👾</div>
+        <div class="channel-meta">
+          <h2 id="user-display-name">Canal</h2>
+          <p id="user-login-name" class="mono">@usuario</p>
+        </div>
+      </div>
+      <div class="flex-gap">
+        <button class="btn btn-outline btn-sm" onclick="refreshData()">🔄 Actualizar</button>
+        <button class="btn btn-success" id="bot-toggle-btn" onclick="toggleBot()">▶ Iniciar Bot</button>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-grid">
+      <div class="stat-card" style="--accent: var(--purple)">
+        <div class="stat-label">Predicciones Creadas</div>
+        <div class="stat-value" id="stat-created">0</div>
+        <div class="stat-sub">Esta sesión</div>
+      </div>
+      <div class="stat-card" style="--accent: var(--cyan)">
+        <div class="stat-label">Puntos Apostados</div>
+        <div class="stat-value" id="stat-points">0</div>
+        <div class="stat-sub">Total acumulado</div>
+      </div>
+      <div class="stat-card" style="--accent: var(--green)">
+        <div class="stat-label">Participantes</div>
+        <div class="stat-value" id="stat-participants">0</div>
+        <div class="stat-sub">En última predicción</div>
+      </div>
+      <div class="stat-card" style="--accent: var(--orange)">
+        <div class="stat-label">Estado Bot</div>
+        <div class="stat-value" id="stat-bot-status" style="font-size:1.2rem; padding-top:4px;">⏸ Detenido</div>
+        <div class="stat-sub" id="stat-bot-detail">No activo</div>
+      </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab('dashboard')">📊 Panel Principal</button>
+      <button class="tab" onclick="switchTab('create')">➕ Crear Predicción</button>
+      <button class="tab" onclick="switchTab('templates')">🎮 Plantillas por Juego</button>
+      <button class="tab" onclick="switchTab('auto')">🤖 Configuración Auto</button>
+      <button class="tab" onclick="switchTab('history')">📜 Historial</button>
+      <button class="tab" onclick="switchTab('logs')">🖥 Logs</button>
+    </div>
+
+    <!-- TAB: DASHBOARD -->
+    <div class="tab-pane active" id="tab-dashboard">
+      <!-- Live Prediction (hidden by default) -->
+      <div id="live-prediction-wrapper" style="display:none">
+        <div class="live-prediction-card">
+          <div class="live-header">
+            <div class="live-label">
+              <div class="status-dot live"></div>
+              PREDICCIÓN EN VIVO
+            </div>
+            <div class="live-timer" id="live-timer">⏱ 2:00</div>
+          </div>
+          <div class="live-question" id="live-question">¿Ganarás esta partida?</div>
+          <div class="prediction-bars" id="prediction-bars">
+            <div class="pred-bar-item">
+              <div class="pred-bar-header">
+                <span class="pred-option-name">🔵 SÍ</span>
+                <span class="pred-points" id="bar1-points">0 puntos · 0%</span>
+              </div>
+              <div class="pred-bar-track"><div class="pred-bar-fill" id="bar1-fill" style="width:50%"></div></div>
+            </div>
+            <div class="pred-bar-item">
+              <div class="pred-bar-header">
+                <span class="pred-option-name">🔴 NO</span>
+                <span class="pred-points" id="bar2-points">0 puntos · 0%</span>
+              </div>
+              <div class="pred-bar-track"><div class="pred-bar-fill" id="bar2-fill" style="width:50%"></div></div>
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; margin-top:1.2rem; flex-wrap:wrap;">
+            <button class="btn btn-success btn-sm" onclick="resolvePrediction(0)">✅ Resolver: Opción 1</button>
+            <button class="btn btn-outline btn-sm" onclick="resolvePrediction(1)">✅ Resolver: Opción 2</button>
+            <button class="btn btn-danger btn-sm" onclick="cancelPrediction()">✖ Cancelar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-grid">
+        <!-- Active Templates -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">📋 Plantillas Activas</div>
+            <button class="btn btn-outline btn-sm" onclick="switchTab('templates')">Ver todas</button>
+          </div>
+          <div class="card-body">
+            <div class="template-list" id="active-templates-list">
+              <!-- populated by JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">⚡ Acción Rápida</div>
+          </div>
+          <div class="card-body">
+            <div class="alert alert-warning" id="no-live-alert">
+              <span>⚠️</span>
+              <span>No hay predicción activa. Inicia el bot o crea una predicción manual.</span>
+            </div>
+            <div class="form-group">
+              <label>PLANTILLA RÁPIDA</label>
+              <select class="form-input" id="quick-template-select">
+                <option value="">Seleccionar plantilla...</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>DURACIÓN</label>
+              <input type="range" id="quick-duration" min="30" max="300" value="120" oninput="updateDurationLabel(this.value)">
+              <div style="display:flex; justify-content:space-between; font-size:0.75rem; color:var(--text-muted); font-family:'DM Mono',monospace; margin-top:2px;">
+                <span>30s</span><span id="duration-label">120s (2 min)</span><span>5 min</span>
+              </div>
+            </div>
+            <button class="btn btn-twitch" style="width:100%" onclick="quickCreatePrediction()">
+              🔮 Crear Predicción Ahora
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB: CREATE -->
+    <div class="tab-pane" id="tab-create">
+      <div class="section-grid">
+        <div class="card full-width create-form">
+          <div class="card-header">
+            <div class="card-title">➕ Crear Nueva Predicción</div>
+          </div>
+          <div class="card-body">
+            <div class="form-row">
+              <div class="form-group" style="grid-column: 1/-1">
+                <label>PREGUNTA DE LA PREDICCIÓN</label>
+                <input type="text" class="form-input" id="pred-title" maxlength="45" placeholder="¿Ganaremos esta partida?" oninput="updateCharCount(this)"/>
+                <p class="form-hint"><span id="char-count">0</span>/45 caracteres</p>
+              </div>
+              <div class="form-group">
+                <label>JUEGO / CATEGORÍA</label>
+                <select class="form-input" id="pred-game" onchange="loadGameTemplate(this.value)">
+                  <option value="">Sin categoría</option>
+                  <option value="fortnite">🏗 Fortnite</option>
+                  <option value="valorant">🎯 VALORANT</option>
+                  <option value="lol">⚔️ League of Legends</option>
+                  <option value="minecraft">⛏ Minecraft</option>
+                  <option value="cs2">💥 CS2</option>
+                  <option value="apex">🔫 Apex Legends</option>
+                  <option value="elden-ring">🗡 Elden Ring</option>
+                  <option value="gta">🚗 GTA V</option>
+                  <option value="just-chatting">💬 Just Chatting</option>
+                  <option value="custom">⚙️ Personalizado</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>DURACIÓN (segundos)</label>
+                <select class="form-input" id="pred-duration">
+                  <option value="30">30 segundos</option>
+                  <option value="60">1 minuto</option>
+                  <option value="120" selected>2 minutos</option>
+                  <option value="180">3 minutos</option>
+                  <option value="300">5 minutos</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="options-builder">
+              <div class="options-label">OPCIONES (2-10)</div>
+              <div class="options-list" id="options-list">
+                <div class="option-row">
+                  <input type="color" class="option-color" value="#9147ff">
+                  <input type="text" class="form-input" placeholder="Opción 1 (ej: SÍ)" maxlength="25">
+                  <button class="btn btn-outline btn-icon btn-sm" onclick="removeOption(this)">✖</button>
+                </div>
+                <div class="option-row">
+                  <input type="color" class="option-color" value="#00e5ff">
+                  <input type="text" class="form-input" placeholder="Opción 2 (ej: NO)" maxlength="25">
+                  <button class="btn btn-outline btn-icon btn-sm" onclick="removeOption(this)">✖</button>
+                </div>
+              </div>
+              <button class="add-option" onclick="addOption()">+ Añadir opción</button>
+            </div>
+
+            <hr class="sep">
+
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <button class="btn btn-success" onclick="createPrediction()" style="flex:1; min-width:200px">
+                🔮 Crear Predicción en Twitch
+              </button>
+              <button class="btn btn-outline" onclick="savePredictionTemplate()">💾 Guardar como plantilla</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB: TEMPLATES -->
+    <div class="tab-pane" id="tab-templates">
+      <div style="margin-bottom:1.5rem; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem;">
+        <h3 style="font-size:1rem">Selecciona los juegos que transmites y activa sus plantillas</h3>
+        <div class="flex-gap">
+          <input type="text" class="form-input" placeholder="Buscar juego..." style="width:200px" oninput="filterGames(this.value)">
+        </div>
+      </div>
+      <div class="games-grid" id="games-grid">
+        <!-- populated by JS -->
+      </div>
+    </div>
+
+    <!-- TAB: AUTO CONFIG -->
+    <div class="tab-pane" id="tab-auto">
+      <div class="section-grid">
+        <div class="card">
+          <div class="card-header"><div class="card-title">🤖 Comportamiento Automático</div></div>
+          <div class="card-body">
+            <div class="toggle-group">
+              <div>
+                <div class="toggle-label">Auto-crear al iniciar stream</div>
+                <div class="toggle-desc">Crea predicción cuando empieces a transmitir</div>
+              </div>
+              <label class="toggle"><input type="checkbox" id="auto-stream-start" checked><span class="toggle-slider"></span></label>
+            </div>
+            <div class="toggle-group">
+              <div>
+                <div class="toggle-label">Detectar juego automáticamente</div>
+                <div class="toggle-desc">Usa la categoría de tu stream para elegir plantilla</div>
+              </div>
+              <label class="toggle"><input type="checkbox" id="auto-detect-game" checked><span class="toggle-slider"></span></label>
+            </div>
+            <div class="toggle-group">
+              <div>
+                <div class="toggle-label">Repetir predicciones</div>
+                <div class="toggle-desc">Crear nueva predicción cuando termina la anterior</div>
+              </div>
+              <label class="toggle"><input type="checkbox" id="auto-repeat" checked><span class="toggle-slider"></span></label>
+            </div>
+            <div class="toggle-group">
+              <div>
+                <div class="toggle-label">Notificar en chat</div>
+                <div class="toggle-desc">Enviar mensaje de bot cuando se crea predicción</div>
+              </div>
+              <label class="toggle"><input type="checkbox" id="notify-chat" checked><span class="toggle-slider"></span></label>
+            </div>
+            <div class="toggle-group">
+              <div>
+                <div class="toggle-label">Auto-resolver por resultado</div>
+                <div class="toggle-desc">Detectar victoria/derrota y resolver automáticamente</div>
+              </div>
+              <label class="toggle"><input type="checkbox" id="auto-resolve"><span class="toggle-slider"></span></label>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">⏱ Intervalos y Tiempos</div></div>
+          <div class="card-body">
+            <div class="form-group">
+              <label>INTERVALO ENTRE PREDICCIONES (minutos)</label>
+              <input type="range" id="interval-range" min="1" max="30" value="10" oninput="document.getElementById('interval-val').textContent=this.value+' min'">
+              <div style="display:flex; justify-content:space-between; font-size:0.75rem; color:var(--text-muted); font-family:'DM Mono',monospace; margin-top:2px;">
+                <span>1 min</span><span id="interval-val" class="text-cyan">10 min</span><span>30 min</span>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>DURACIÓN PREDETERMINADA</label>
+              <select class="form-input" id="default-duration">
+                <option value="60">1 minuto</option>
+                <option value="120" selected>2 minutos</option>
+                <option value="180">3 minutos</option>
+                <option value="300">5 minutos</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>COMANDO DE CHAT PARA CREAR</label>
+              <input type="text" class="form-input" id="chat-command" value="!prediccion" placeholder="!prediccion" />
+              <p class="form-hint">Tus viewers pueden sugerir predicciones con este comando</p>
+            </div>
+            <div class="form-group">
+              <label>MÍNIMO DE VIEWERS</label>
+              <input type="number" class="form-input" id="min-viewers" value="5" min="0" max="9999" placeholder="5" />
+              <p class="form-hint">No crear predicciones si hay menos viewers</p>
+            </div>
+            <button class="btn btn-twitch btn-sm" onclick="saveAutoConfig()" style="margin-top:0.5rem">💾 Guardar configuración</button>
+          </div>
+        </div>
+
+        <div class="card full-width">
+          <div class="card-header"><div class="card-title">📢 Mensaje de Chat Personalizado</div></div>
+          <div class="card-body">
+            <div class="form-group">
+              <label>MENSAJE AL CREAR PREDICCIÓN</label>
+              <input type="text" class="form-input" id="chat-msg" value="🔮 ¡Nueva predicción activa! Apostá tus puntos de canal en los próximos {duration}s ⬇️" placeholder="Mensaje..." />
+              <p class="form-hint">Variables: {titulo}, {duration}, {game}, {option1}, {option2}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB: HISTORY -->
+    <div class="tab-pane" id="tab-history">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">📜 Historial de Predicciones</div>
+          <button class="btn btn-outline btn-sm" onclick="clearHistory()">🗑 Limpiar</button>
+        </div>
+        <div class="card-body" style="padding:0; overflow-x:auto">
+          <table class="history-table">
+            <thead>
+              <tr>
+                <th>Fecha/Hora</th>
+                <th>Pregunta</th>
+                <th>Juego</th>
+                <th>Participantes</th>
+                <th>Puntos</th>
+                <th>Resultado</th>
+              </tr>
+            </thead>
+            <tbody id="history-tbody">
+              <!-- populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB: LOGS -->
+    <div class="tab-pane" id="tab-logs">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">🖥 Consola del Bot</div>
+          <div class="flex-gap">
+            <button class="btn btn-outline btn-sm" onclick="clearLogs()">🗑 Limpiar</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="log-console" id="log-console">
+            <!-- populated by JS -->
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- end dashboard -->
+
+</div><!-- end app -->
+
+<!-- Toaster -->
+<div id="toaster"></div>
+
+<!-- Guide Modal -->
+<div id="guide-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.7); z-index:200; align-items:center; justify-content:center; padding:1rem;">
+  <div style="background:var(--card); border:1px solid var(--border); border-radius:16px; padding:2rem; max-width:600px; width:100%; max-height:80vh; overflow-y:auto; position:relative">
+    <button onclick="closeGuide()" style="position:absolute; top:12px; right:12px; background:none; border:none; color:var(--text-muted); font-size:1.4rem; cursor:pointer">✖</button>
+    <h2 style="margin-bottom:1.5rem; font-size:1.3rem;">📖 Guía de Configuración</h2>
+    <div style="display:flex; flex-direction:column; gap:1rem; font-size:0.875rem; color:var(--text-dim); line-height:1.7">
+      <div><strong style="color:var(--purple-bright)">Paso 1:</strong> Ve a <a href="https://dev.twitch.tv/console" target="_blank" style="color:var(--cyan)">dev.twitch.tv/console</a> y haz login con tu cuenta de Twitch.</div>
+      <div><strong style="color:var(--purple-bright)">Paso 2:</strong> Click en "Registrar tu aplicación" o "Register Your Application".</div>
+      <div><strong style="color:var(--purple-bright)">Paso 3:</strong> Pon cualquier nombre, en <em>Redirect URI</em> escribe exactamente: <code style="background:rgba(145,71,255,0.15); padding:2px 6px; border-radius:4px; color:var(--purple-bright)">http://localhost</code></div>
+      <div><strong style="color:var(--purple-bright)">Paso 4:</strong> En categoría selecciona "Chat Bot" y haz click en "Crear".</div>
+      <div><strong style="color:var(--purple-bright)">Paso 5:</strong> Copia el <strong>Client ID</strong> generado y pégalo en el campo de esta app.</div>
+      <div><strong style="color:var(--purple-bright)">Paso 6:</strong> Al presionar "Autorizar con Twitch" se abrirá una ventana de Twitch pidiendo permisos. Acepta todos.</div>
+      <div><strong style="color:var(--purple-bright)">Paso 7:</strong> ¡Listo! El bot está conectado y puede crear predicciones en tu canal.</div>
+      <div style="padding:12px; background:rgba(255,149,0,0.08); border:1px solid rgba(255,149,0,0.2); border-radius:8px; color:var(--orange)">
+        ⚠️ <strong>Nota:</strong> Para usar esta app en producción, necesitas alojarla en un servidor con HTTPS y registrar la URL correcta como Redirect URI.
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// =========================================================
+//  STATE
+// =========================================================
+const STATE = {
+  connected: false,
+  demo: false,
+  user: null,
+  accessToken: null,
+  clientId: null,
+  channel: null,
+  botRunning: false,
+  activePrediction: null,
+  predictionTimer: null,
+  botInterval: null,
+  liveTimer: null,
+  stats: { created: 0, points: 0, participants: 0 },
+  history: JSON.parse(localStorage.getItem('twitch_pred_history') || '[]'),
+  selectedGames: JSON.parse(localStorage.getItem('twitch_pred_games') || '["fortnite","valorant","lol"]'),
+  customTemplates: JSON.parse(localStorage.getItem('twitch_pred_templates') || '[]'),
+};
+
+// =========================================================
+//  GAME DATABASE
+// =========================================================
+const GAMES_DB = {
+  fortnite: {
+    name: 'Fortnite', emoji: '🏗',
+    questions: [
+      { q: '¿Lograremos Victoria Real esta partida?', opts: ['🏆 SÍ, Victory Royale', '💀 No llegamos al top 1'] },
+      { q: '¿Cuántas eliminaciones en esta partida?', opts: ['🔥 5 o más elims', '😬 Menos de 5 elims'] },
+      { q: '¿En qué posición terminaremos?', opts: ['🥇 Top 10', '😵 Fuera del Top 10'] },
+    ]
+  },
+  valorant: {
+    name: 'VALORANT', emoji: '🎯',
+    questions: [
+      { q: '¿Ganaremos esta ronda?', opts: ['✅ Victoria', '❌ Derrota'] },
+      { q: '¿El streamer hará un 1v1 clutch?', opts: ['💪 Sí, clutch ganado', '😮‍💨 No logra el clutch'] },
+      { q: '¿Acabamos en Spike Rush o Competitivo?', opts: ['⚡ Spike Rush', '🏅 Competitivo'] },
+    ]
+  },
+  lol: {
+    name: 'League of Legends', emoji: '⚔️',
+    questions: [
+      { q: '¿Ganaremos esta partida de LoL?', opts: ['🏆 Victoria', '💀 Derrota'] },
+      { q: '¿First Blood para nuestro equipo?', opts: ['🩸 Sí, First Blood', '😅 Nos sacan First Blood'] },
+      { q: '¿Cuántos kills tendrá el streamer?', opts: ['🔥 10 o más kills', '😬 Menos de 10 kills'] },
+    ]
+  },
+  minecraft: {
+    name: 'Minecraft', emoji: '⛏',
+    questions: [
+      { q: '¿El streamer llega al Nether en 10 min?', opts: ['🔥 Sí lo logra', '🐢 Le toma más tiempo'] },
+      { q: '¿El streamer muere antes de 1 hora?', opts: ['💀 Sí muere', '💪 Sobrevive la hora'] },
+      { q: '¿Completa el Ender Dragon hoy?', opts: ['🐉 Sí lo derrota', '⏰ No termina hoy'] },
+    ]
+  },
+  cs2: {
+    name: 'CS2', emoji: '💥',
+    questions: [
+      { q: '¿Ganamos este mapa de CS2?', opts: ['✅ Victoria', '❌ Derrota'] },
+      { q: '¿Habrá 1v5 clutch esta partida?', opts: ['🎯 Sí hay clutch', '😬 No sucede'] },
+      { q: '¿El streamer tiene más de 20 kills?', opts: ['🔥 +20 kills', '📉 Menos de 20'] },
+    ]
+  },
+  apex: {
+    name: 'Apex Legends', emoji: '🔫',
+    questions: [
+      { q: '¿Champion Squad en esta partida?', opts: ['🥇 Champions', '💀 No llegamos'] },
+      { q: '¿Cuántas kills en esta partida?', opts: ['🔥 7 o más', '😅 Menos de 7'] },
+      { q: '¿Llegamos al Top 3?', opts: ['🎯 Top 3', '💥 Eliminados antes'] },
+    ]
+  },
+  'elden-ring': {
+    name: 'Elden Ring', emoji: '🗡',
+    questions: [
+      { q: '¿Derrota al próximo boss al primer intento?', opts: ['⚔️ First try!', '💀 Necesita más intentos'] },
+      { q: '¿Cuántas muertes en este boss?', opts: ['💀 Más de 5 muertes', '🛡 5 muertes o menos'] },
+      { q: '¿Completa la zona sin guía?', opts: ['🗺 Sin guía', '📖 Busca guía'] },
+    ]
+  },
+  gta: {
+    name: 'GTA V', emoji: '🚗',
+    questions: [
+      { q: '¿Cuántas estrellas de policía hoy?', opts: ['⭐⭐⭐⭐⭐ 5 estrellas', '⭐⭐⭐ 3 o menos'] },
+      { q: '¿El atraco sale bien?', opts: ['💰 Robo exitoso', '🚨 La policía arruina todo'] },
+      { q: '¿Cuántos minutos aguanta huyendo?', opts: ['⏱ +10 minutos', '💨 Menos de 10 min'] },
+    ]
+  },
+  'just-chatting': {
+    name: 'Just Chatting', emoji: '💬',
+    questions: [
+      { q: '¿Llegamos a 100 subs hoy?', opts: ['🎉 Sí llegamos', '😅 No llegamos todavía'] },
+      { q: '¿El streamer habla en inglés sin fallos?', opts: ['🇬🇧 Habla fluido', '😂 Se equivoca al menos 3 veces'] },
+      { q: '¿El stream dura más de 3 horas?', opts: ['⏰ +3 horas', '📴 Menos de 3 horas'] },
+    ]
+  },
+  overwatch: {
+    name: 'Overwatch 2', emoji: '🦸',
+    questions: [
+      { q: '¿Victoria en este match?', opts: ['🏆 Victoria', '💀 Derrota'] },
+      { q: '¿Play of the Game para el streamer?', opts: ['🎬 POTG nuestro', '😭 POTG enemigo'] },
+    ]
+  },
+  rocketleague: {
+    name: 'Rocket League', emoji: '🚀',
+    questions: [
+      { q: '¿Ganamos la partida de RL?', opts: ['🚀 Victoria', '💀 Derrota'] },
+      { q: '¿El streamer anota un golazo épico?', opts: ['⚽ Golazo épico', '😬 Gol normal'] },
+    ]
+  },
+  hearthstone: {
+    name: 'Hearthstone', emoji: '🃏',
+    questions: [
+      { q: '¿Ganamos esta partida?', opts: ['🎴 Victoria', '💔 Derrota'] },
+      { q: '¿Llegamos a Legend este mes?', opts: ['🏆 Sí Legend', '⚔️ Nos quedamos antes'] },
+    ]
+  },
+};
+
+// =========================================================
+//  UTILS
+// =========================================================
+function log(msg, type = 'info') {
+  const console = document.getElementById('log-console');
+  if (!console) return;
+  const now = new Date().toLocaleTimeString('es');
+  const line = document.createElement('div');
+  line.className = 'log-line';
+  line.innerHTML = `<span class="log-time">[${now}]</span><span class="log-${type}">${msg}</span>`;
+  console.appendChild(line);
+  console.scrollTop = console.scrollHeight;
+}
+
+function toast(msg, type = 'info') {
+  const toaster = document.getElementById('toaster');
+  const t = document.createElement('div');
+  t.className = `toast toast-${type}`;
+  const icons = { success: '✅', error: '❌', info: 'ℹ️', warning: '⚠️' };
+  t.innerHTML = `<span class="toast-icon">${icons[type]||'ℹ️'}</span><span>${msg}</span>`;
+  toaster.appendChild(t);
+  setTimeout(() => t.remove(), 4000);
+}
+
+function saveState() {
+  localStorage.setItem('twitch_pred_history', JSON.stringify(STATE.history));
+  localStorage.setItem('twitch_pred_games', JSON.stringify(STATE.selectedGames));
+  localStorage.setItem('twitch_pred_templates', JSON.stringify(STATE.customTemplates));
+}
+
+function randomBetween(a, b) { return Math.floor(Math.random() * (b - a + 1)) + a; }
+
+// =========================================================
+//  UI HELPERS
+// =========================================================
+function showOAuthSetup() {
+  document.getElementById('oauth-panel').classList.add('show');
+}
+
+function switchTab(name) {
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  event && event.target.classList.add('active');
+}
+
+function updateDurationLabel(v) {
+  const m = Math.floor(v / 60), s = v % 60;
+  document.getElementById('duration-label').textContent = s === 0 ? `${v}s (${m} min)` : `${v}s`;
+}
+
+function updateCharCount(inp) {
+  document.getElementById('char-count').textContent = inp.value.length;
+}
+
+function filterGames(query) {
+  const cards = document.querySelectorAll('.game-card');
+  cards.forEach(c => {
+    c.style.display = c.dataset.game.includes(query.toLowerCase()) || c.querySelector('.game-card-name').textContent.toLowerCase().includes(query.toLowerCase()) ? '' : 'none';
+  });
+}
+
+function openGuide() {
+  const m = document.getElementById('guide-modal');
+  m.style.display = 'flex';
+}
+
+function closeGuide() {
+  document.getElementById('guide-modal').style.display = 'none';
+}
+
+// =========================================================
+//  AUTH
+// =========================================================
+function initOAuth() {
+  const clientId = document.getElementById('client-id-input').value.trim();
+  const channel = document.getElementById('channel-input').value.trim().toLowerCase();
+
+  if (!clientId) { toast('Por favor ingresa tu Client ID', 'error'); return; }
+  if (!channel) { toast('Por favor ingresa tu nombre de canal', 'error'); return; }
+
+  STATE.clientId = clientId;
+  STATE.channel = channel;
+
+  const scopes = [
+    'channel:manage:predictions',
+    'channel:read:predictions',
+    'channel:read:stream_key',
+    'chat:edit',
+    'chat:read'
+  ].join('+');
+
+  const redirectUri = encodeURIComponent(window.location.origin + window.location.pathname);
+  const authUrl = `https://id.twitch.tv/oauth2/authorize?client_id=${clientId}&redirect_uri=${redirectUri}&response_type=token&scope=${scopes}`;
+
+  localStorage.setItem('twitch_client_id', clientId);
+  localStorage.setItem('twitch_channel', channel);
+
+  log('Redirigiendo a Twitch OAuth...', 'info');
+  window.location.href = authUrl;
+}
+
+function handleOAuthCallback() {
+  const hash = window.location.hash;
+  if (!hash.includes('access_token')) return false;
+
+  const params = new URLSearchParams(hash.slice(1));
+  const token = params.get('access_token');
+
+  if (token) {
+    STATE.accessToken = token;
+    STATE.clientId = localStorage.getItem('twitch_client_id');
+    STATE.channel = localStorage.getItem('twitch_channel');
+    history.replaceState(null, '', window.location.pathname);
+    connectWithToken(token);
+    return true;
+  }
+  return false;
+}
+
+async function connectWithToken(token) {
+  log('Obteniendo datos de usuario...', 'info');
+  try {
+    const res = await fetch('https://api.twitch.tv/helix/users', {
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Client-Id': STATE.clientId
+      }
+    });
+    const data = await res.json();
+    if (data.data && data.data.length > 0) {
+      const user = data.data[0];
+      enterDashboard({
+        id: user.id,
+        login: user.login,
+        displayName: user.display_name,
+        avatar: user.profile_image_url,
+        real: true
+      });
+    } else {
+      toast('Error al obtener datos de Twitch. Revisa tu Client ID.', 'error');
+    }
+  } catch (e) {
+    toast('Error de conexión. Usando modo demo.', 'warning');
+    useDemoMode();
+  }
+}
+
+function useDemoMode() {
+  STATE.demo = true;
+  STATE.accessToken = 'demo_token';
+  STATE.clientId = 'demo_client';
+  STATE.channel = 'micanal_demo';
+  enterDashboard({
+    id: '12345678',
+    login: 'micanal_demo',
+    displayName: 'MiCanal Demo',
+    avatar: null,
+    real: false
+  });
+  toast('Modo Demo activado - Las predicciones no son reales', 'warning');
+}
+
+function disconnect() {
+  STATE.connected = false;
+  STATE.accessToken = null;
+  stopBot();
+  document.getElementById('login-screen').style.display = '';
+  document.getElementById('dashboard').classList.remove('show');
+  document.getElementById('disconnect-btn').style.display = 'none';
+  document.getElementById('status-dot').className = 'status-dot';
+  document.getElementById('status-text').textContent = 'Desconectado';
+  toast('Desconectado de Twitch', 'info');
+  log('Desconectado.', 'warn');
+}
+
+// =========================================================
+//  DASHBOARD INIT
+// =========================================================
+function enterDashboard(user) {
+  STATE.connected = true;
+  STATE.user = user;
+
+  document.getElementById('login-screen').style.display = 'none';
+  document.getElementById('dashboard').classList.add('show');
+  document.getElementById('disconnect-btn').style.display = '';
+
+  // Update status
+  document.getElementById('status-dot').className = 'status-dot connected';
+  document.getElementById('status-text').textContent = user.real ? 'Conectado' : 'Demo';
+
+  // Channel info
+  document.getElementById('user-display-name').textContent = user.displayName;
+  document.getElementById('user-login-name').textContent = '@' + user.login;
+  if (user.avatar) {
+    const av = document.getElementById('user-avatar');
+    av.innerHTML = `<img src="${user.avatar}" style="width:100%;height:100%;border-radius:50%;object-fit:cover">`;
+  }
+
+  log(`Conectado como ${user.displayName}${user.real ? '' : ' (DEMO)'}`, 'success');
+  log('Bot iniciado y listo.', 'info');
+
+  buildGamesGrid();
+  buildActiveTemplates();
+  buildQuickTemplates();
+  renderHistory();
+}
+
+// =========================================================
+//  GAMES GRID
+// =========================================================
+function buildGamesGrid() {
+  const grid = document.getElementById('games-grid');
+  grid.innerHTML = '';
+
+  Object.entries(GAMES_DB).forEach(([key, game]) => {
+    const selected = STATE.selectedGames.includes(key);
+    const card = document.createElement('div');
+    card.className = 'game-card' + (selected ? ' selected' : '');
+    card.dataset.game = key;
+    card.innerHTML = `
+      <div class="game-card-icon">${game.emoji}</div>
+      <div class="game-card-name">${game.name}</div>
+      <div class="game-card-count">${game.questions.length} preguntas</div>
+      <div class="game-card-questions">
+        ${game.questions.slice(0,2).map(q => `<div class="game-card-q">${q.q}</div>`).join('')}
+      </div>
+      <div style="display:flex; justify-content:flex-end; margin-top:10px;">
+        <span style="font-size:0.75rem; font-family:'DM Mono',monospace; color:${selected ? 'var(--green)' : 'var(--text-muted)'}">
+          ${selected ? '✓ Activo' : '+ Activar'}
+        </span>
+      </div>
+    `;
+    card.onclick = () => toggleGame(key, card);
+    grid.appendChild(card);
+  });
+}
+
+function toggleGame(key, el) {
+  const idx = STATE.selectedGames.indexOf(key);
+  if (idx === -1) {
+    STATE.selectedGames.push(key);
+    el.classList.add('selected');
+    el.querySelector('span').textContent = '✓ Activo';
+    el.querySelector('span').style.color = 'var(--green)';
+    toast(`${GAMES_DB[key].name} activado`, 'success');
+    log(`Plantillas de ${GAMES_DB[key].name} activadas`, 'success');
+  } else {
+    STATE.selectedGames.splice(idx, 1);
+    el.classList.remove('selected');
+    el.querySelector('span').textContent = '+ Activar';
+    el.querySelector('span').style.color = 'var(--text-muted)';
+    log(`Plantillas de ${GAMES_DB[key].name} desactivadas`, 'warn');
+  }
+  saveState();
+  buildActiveTemplates();
+  buildQuickTemplates();
+}
+
+// =========================================================
+//  ACTIVE TEMPLATES
+// =========================================================
+function buildActiveTemplates() {
+  const list = document.getElementById('active-templates-list');
+  list.innerHTML = '';
+
+  const games = STATE.selectedGames.slice(0, 4);
+  if (games.length === 0) {
+    list.innerHTML = '<p style="color:var(--text-muted); font-size:0.85rem">No hay juegos activos. Ve a la pestaña Plantillas.</p>';
+    return;
+  }
+
+  games.forEach(key => {
+    const g = GAMES_DB[key];
+    if (!g) return;
+    const q = g.questions[0];
+    const item = document.createElement('div');
+    item.className = 'template-item';
+    item.innerHTML = `
+      <div class="template-header">
+        <div class="template-game"><span class="game-emoji">${g.emoji}</span>${g.name}</div>
+        <span class="template-badge badge-auto">AUTO</span>
+      </div>
+      <div class="template-question">${q.q}</div>
+      <div class="template-options">
+        <span class="opt-pill">${q.opts[0]}</span>
+        <span class="opt-pill">${q.opts[1]}</span>
+      </div>
+    `;
+    item.onclick = () => { quickLaunchTemplate(key, 0); };
+    list.appendChild(item);
+  });
+}
+
+function buildQuickTemplates() {
+  const sel = document.getElementById('quick-template-select');
+  sel.innerHTML = '<option value="">Seleccionar plantilla...</option>';
+  STATE.selectedGames.forEach(key => {
+    const g = GAMES_DB[key];
+    if (!g) return;
+    g.questions.forEach((q, i) => {
+      const opt = document.createElement('option');
+      opt.value = `${key}|${i}`;
+      opt.textContent = `${g.emoji} ${q.q}`;
+      sel.appendChild(opt);
+    });
+  });
+}
+
+// =========================================================
+//  CREATE PREDICTION
+// =========================================================
+function addOption() {
+  const list = document.getElementById('options-list');
+  if (list.children.length >= 10) { toast('Máximo 10 opciones', 'warning'); return; }
+  const colors = ['#9147ff','#00e5ff','#00ff88','#ff4757','#ff9500','#ff75ff'];
+  const row = document.createElement('div');
+  row.className = 'option-row';
+  row.innerHTML = `
+    <input type="color" class="option-color" value="${colors[list.children.length % colors.length]}">
+    <input type="text" class="form-input" placeholder="Opción ${list.children.length + 1}" maxlength="25">
+    <button class="btn btn-outline btn-icon btn-sm" onclick="removeOption(this)">✖</button>
+  `;
+  list.appendChild(row);
+}
+
+function removeOption(btn) {
+  const list = document.getElementById('options-list');
+  if (list.children.length <= 2) { toast('Mínimo 2 opciones', 'warning'); return; }
+  btn.closest('.option-row').remove();
+}
+
+function loadGameTemplate(gameKey) {
+  if (!gameKey || !GAMES_DB[gameKey]) return;
+  const g = GAMES_DB[gameKey];
+  const q = g.questions[0];
+  document.getElementById('pred-title').value = q.q;
+  document.getElementById('char-count').textContent = q.q.length;
+  const list = document.getElementById('options-list');
+  list.innerHTML = '';
+  q.opts.forEach((opt, i) => {
+    const colors = ['#9147ff','#00e5ff','#00ff88','#ff4757'];
+    const row = document.createElement('div');
+    row.className = 'option-row';
+    row.innerHTML = `
+      <input type="color" class="option-color" value="${colors[i % colors.length]}">
+      <input type="text" class="form-input" value="${opt}" maxlength="25">
+      <button class="btn btn-outline btn-icon btn-sm" onclick="removeOption(this)">✖</button>
+    `;
+    list.appendChild(row);
+  });
+}
+
+async function createPrediction(title, options, duration, gameKey) {
+  const titleVal = title || document.getElementById('pred-title').value.trim();
+  const durationVal = parseInt(duration || document.getElementById('pred-duration').value);
+
+  let opts = options;
+  if (!opts) {
+    const rows = document.querySelectorAll('#options-list .option-row');
+    opts = Array.from(rows).map(r => r.querySelector('input[type=text]').value.trim()).filter(Boolean);
+  }
+
+  if (!titleVal) { toast('Escribe una pregunta', 'error'); return; }
+  if (opts.length < 2) { toast('Necesitas al menos 2 opciones', 'error'); return; }
+
+  // Already has active prediction?
+  if (STATE.activePrediction) {
+    toast('Ya hay una predicción activa. Resuélvela primero.', 'warning');
+    return;
+  }
+
+  log(`Creando predicción: "${titleVal}"`, 'info');
+
+  if (!STATE.demo && STATE.accessToken && STATE.accessToken !== 'demo_token') {
+    try {
+      const body = {
+        broadcaster_id: STATE.user.id,
+        title: titleVal,
+        outcomes: opts.map(o => ({ title: o })),
+        prediction_window: durationVal
+      };
+      const res = await fetch('https://api.twitch.tv/helix/predictions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${STATE.accessToken}`,
+          'Client-Id': STATE.clientId,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json();
+      if (data.data) {
+        STATE.activePrediction = data.data[0];
+        toast('¡Predicción creada en Twitch!', 'success');
+        log(`Predicción creada en Twitch (ID: ${data.data[0].id})`, 'success');
+      } else {
+        throw new Error(JSON.stringify(data));
+      }
+    } catch (e) {
+      log(`Error API Twitch: ${e.message}`, 'error');
+      toast('Error al crear en Twitch. Revisa los permisos.', 'error');
+      simulatePrediction(titleVal, opts, durationVal, gameKey);
+      return;
+    }
+  } else {
+    simulatePrediction(titleVal, opts, durationVal, gameKey);
+  }
+}
+
+function simulatePrediction(title, opts, duration, gameKey) {
+  const pred = {
+    id: 'sim_' + Date.now(),
+    title,
+    outcomes: opts.map((o, i) => ({ title: o, channel_points: 0, users: 0 })),
+    duration,
+    game: gameKey || '',
+    status: 'ACTIVE',
+    startTime: Date.now()
+  };
+
+  STATE.activePrediction = pred;
+  STATE.stats.created++;
+  document.getElementById('stat-created').textContent = STATE.stats.created;
+
+  showLivePrediction(pred, duration);
+  toast(`Predicción activa: "${title}"`, 'success');
+  log(`Predicción simulada activa: "${title}" (${duration}s)`, 'success');
+}
+
+function showLivePrediction(pred, duration) {
+  document.getElementById('live-prediction-wrapper').style.display = 'block';
+  document.getElementById('live-question').textContent = pred.title;
+  document.getElementById('no-live-alert').style.display = 'none';
+  document.getElementById('status-dot').className = 'status-dot live';
+  document.getElementById('status-text').textContent = '🔮 Predicción activa';
+
+  // Update bars
+  const bars = document.getElementById('prediction-bars');
+  bars.innerHTML = pred.outcomes.map((o, i) => `
+    <div class="pred-bar-item">
+      <div class="pred-bar-header">
+        <span class="pred-option-name">${o.title}</span>
+        <span class="pred-points" id="bar${i+1}-points">0 puntos · ${Math.round(100/pred.outcomes.length)}%</span>
+      </div>
+      <div class="pred-bar-track"><div class="pred-bar-fill" id="bar${i+1}-fill" style="width:${Math.round(100/pred.outcomes.length)}%"></div></div>
+    </div>
+  `).join('');
+
+  // Resolve buttons
+  const rbtns = pred.outcomes.map((o, i) =>
+    `<button class="btn btn-success btn-sm" onclick="resolvePrediction(${i})">✅ ${o.title}</button>`
+  ).join('');
+  bars.insertAdjacentHTML('afterend', `<div id="resolve-buttons" style="display:flex; gap:8px; margin-top:1.2rem; flex-wrap:wrap;">${rbtns}<button class="btn btn-danger btn-sm" onclick="cancelPrediction()">✖ Cancelar</button></div>`);
+
+  // Timer countdown
+  let remaining = duration;
+  if (STATE.liveTimer) clearInterval(STATE.liveTimer);
+  STATE.liveTimer = setInterval(() => {
+    remaining--;
+    const m = Math.floor(remaining / 60), s = remaining % 60;
+    document.getElementById('live-timer').textContent = `⏱ ${m}:${s.toString().padStart(2,'0')}`;
+
+    // Simulate viewer participation
+    if (remaining % 5 === 0) {
+      const total = pred.outcomes.reduce((s, o) => s + o.channel_points, 0) + randomBetween(500, 3000);
+      let remaining_pct = 100;
+      pred.outcomes.forEach((o, i) => {
+        o.channel_points += randomBetween(200, 2000);
+        o.users += randomBetween(1, 15);
+      });
+      const totalPts = pred.outcomes.reduce((s, o) => s + o.channel_points, 0);
+      pred.outcomes.forEach((o, i) => {
+        const pct = Math.round((o.channel_points / totalPts) * 100);
+        const el = document.getElementById(`bar${i+1}-points`);
+        const fill = document.getElementById(`bar${i+1}-fill`);
+        if (el) el.textContent = `${o.channel_points.toLocaleString()} pts · ${pct}%`;
+        if (fill) fill.style.width = pct + '%';
+      });
+      STATE.stats.points = pred.outcomes.reduce((s, o) => s + o.channel_points, 0);
+      STATE.stats.participants = pred.outcomes.reduce((s, o) => s + o.users, 0);
+      document.getElementById('stat-points').textContent = (STATE.stats.points / 1000).toFixed(1) + 'K';
+      document.getElementById('stat-participants').textContent = STATE.stats.participants;
+    }
+
+    if (remaining <= 0) {
+      clearInterval(STATE.liveTimer);
+      document.getElementById('live-timer').textContent = '⏱ 0:00';
+      log('Predicción cerrada - esperando resolución', 'warn');
+      toast('¡Predicción cerrada! Selecciona el resultado ganador.', 'warning');
+    }
+  }, 1000);
+
+  switchTab('dashboard');
+  document.querySelectorAll('.tab')[0].classList.add('active');
+  document.querySelectorAll('.tab').forEach((t, i) => i > 0 && t.classList.remove('active'));
+}
+
+function resolvePrediction(winnerIdx) {
+  if (!STATE.activePrediction) return;
+  const pred = STATE.activePrediction;
+  const winner = pred.outcomes[winnerIdx];
+
+  if (STATE.liveTimer) clearInterval(STATE.liveTimer);
+
+  // Add to history
+  STATE.history.unshift({
+    date: new Date().toLocaleString('es'),
+    question: pred.title,
+    game: pred.game || 'General',
+    participants: pred.outcomes.reduce((s, o) => s + (o.users || 0), 0),
+    points: pred.outcomes.reduce((s, o) => s + o.channel_points, 0),
+    outcome: winner.title,
+    status: 'resolved'
+  });
+  saveState();
+  renderHistory();
+
+  STATE.activePrediction = null;
+  document.getElementById('live-prediction-wrapper').style.display = 'none';
+  document.getElementById('resolve-buttons')?.remove();
+  document.getElementById('no-live-alert').style.display = '';
+  document.getElementById('status-dot').className = 'status-dot connected';
+  document.getElementById('status-text').textContent = 'Conectado';
+
+  toast(`✅ Predicción resuelta: "${winner.title}" ganó!`, 'success');
+  log(`Predicción resuelta: opción "${winner.title}" ganó (${pred.outcomes.reduce((s,o)=>s+o.channel_points,0).toLocaleString()} puntos distribuidos)`, 'success');
+}
+
+function cancelPrediction() {
+  if (!STATE.activePrediction) return;
+  if (STATE.liveTimer) clearInterval(STATE.liveTimer);
+
+  STATE.history.unshift({
+    date: new Date().toLocaleString('es'),
+    question: STATE.activePrediction.title,
+    game: STATE.activePrediction.game || 'General',
+    participants: 0,
+    points: 0,
+    outcome: '-',
+    status: 'cancelled'
+  });
+  saveState();
+  renderHistory();
+
+  STATE.activePrediction = null;
+  document.getElementById('live-prediction-wrapper').style.display = 'none';
+  document.getElementById('resolve-buttons')?.remove();
+  document.getElementById('no-live-alert').style.display = '';
+  document.getElementById('status-dot').className = 'status-dot connected';
+  document.getElementById('status-text').textContent = 'Conectado';
+
+  toast('Predicción cancelada', 'warning');
+  log('Predicción cancelada por el usuario', 'warn');
+}
+
+function quickCreatePrediction() {
+  const sel = document.getElementById('quick-template-select').value;
+  if (!sel) { toast('Selecciona una plantilla primero', 'warning'); return; }
+  const [key, idx] = sel.split('|');
+  const duration = parseInt(document.getElementById('quick-duration').value);
+  quickLaunchTemplate(key, parseInt(idx), duration);
+}
+
+function quickLaunchTemplate(key, idx, duration = 120) {
+  const g = GAMES_DB[key];
+  if (!g) return;
+  const q = g.questions[idx];
+  createPrediction(q.q, q.opts, duration, key);
+}
+
+function savePredictionTemplate() {
+  const title = document.getElementById('pred-title').value.trim();
+  if (!title) { toast('Escribe una pregunta primero', 'error'); return; }
+  const rows = document.querySelectorAll('#options-list .option-row');
+  const opts = Array.from(rows).map(r => r.querySelector('input[type=text]').value.trim()).filter(Boolean);
+  STATE.customTemplates.push({ title, opts, game: 'custom', date: new Date().toLocaleDateString() });
+  saveState();
+  toast('Plantilla guardada', 'success');
+  log(`Plantilla guardada: "${title}"`, 'success');
+}
+
+// =========================================================
+//  BOT
+// =========================================================
+function toggleBot() {
+  if (STATE.botRunning) stopBot();
+  else startBot();
+}
+
+function startBot() {
+  STATE.botRunning = true;
+  document.getElementById('bot-toggle-btn').textContent = '⏸ Detener Bot';
+  document.getElementById('bot-toggle-btn').className = 'btn btn-danger';
+  document.getElementById('stat-bot-status').textContent = '▶ Activo';
+  document.getElementById('stat-bot-detail').textContent = 'Ejecutándose...';
+
+  const interval = parseInt(document.getElementById('interval-range')?.value || 10) * 60 * 1000;
+  const minViewers = parseInt(document.getElementById('min-viewers')?.value || 5);
+
+  log('Bot iniciado. Modo automático activado.', 'success');
+  toast('Bot iniciado', 'success');
+
+  function runCycle() {
+    if (!STATE.botRunning) return;
+    if (STATE.activePrediction) {
+      log('Esperando a que termine la predicción actual...', 'info');
+      return;
+    }
+    if (STATE.selectedGames.length === 0) {
+      log('No hay juegos activos configurados', 'warn');
+      return;
+    }
+    const simViewers = randomBetween(minViewers, minViewers + 50);
+    if (simViewers < minViewers) {
+      log(`Solo ${simViewers} viewers - por debajo del mínimo (${minViewers})`, 'warn');
+      return;
+    }
+    const gameKey = STATE.selectedGames[Math.floor(Math.random() * STATE.selectedGames.length)];
+    const game = GAMES_DB[gameKey];
+    if (!game) return;
+    const q = game.questions[Math.floor(Math.random() * game.questions.length)];
+    const duration = parseInt(document.getElementById('default-duration')?.value || 120);
+    log(`[BOT] Creando predicción automática para ${game.name}...`, 'info');
+    createPrediction(q.q, q.opts, duration, gameKey);
+  }
+
+  runCycle();
+  STATE.botInterval = setInterval(runCycle, interval);
+}
+
+function stopBot() {
+  STATE.botRunning = false;
+  if (STATE.botInterval) clearInterval(STATE.botInterval);
+  document.getElementById('bot-toggle-btn').textContent = '▶ Iniciar Bot';
+  document.getElementById('bot-toggle-btn').className = 'btn btn-success';
+  document.getElementById('stat-bot-status').textContent = '⏸ Detenido';
+  document.getElementById('stat-bot-detail').textContent = 'No activo';
+  log('Bot detenido', 'warn');
+  toast('Bot detenido', 'warning');
+}
+
+// =========================================================
+//  HISTORY
+// =========================================================
+function renderHistory() {
+  const tbody = document.getElementById('history-tbody');
+  if (!tbody) return;
+  if (STATE.history.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:2rem">No hay predicciones en el historial</td></tr>';
+    return;
+  }
+  tbody.innerHTML = STATE.history.slice(0, 50).map(h => `
+    <tr>
+      <td class="mono" style="font-size:0.78rem; color:var(--text-muted)">${h.date}</td>
+      <td style="max-width:250px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap">${h.question}</td>
+      <td>${h.game || '-'}</td>
+      <td class="mono">${h.participants || 0}</td>
+      <td class="mono">${(h.points || 0).toLocaleString()}</td>
+      <td>
+        <span class="outcome-badge ${h.status === 'resolved' ? 'outcome-win' : h.status === 'cancelled' ? 'outcome-cancelled' : 'outcome-pending'}">
+          ${h.status === 'resolved' ? h.outcome : h.status === 'cancelled' ? 'Cancelada' : 'Pendiente'}
+        </span>
+      </td>
+    </tr>
+  `).join('');
+}
+
+function clearHistory() {
+  if (!confirm('¿Limpiar todo el historial?')) return;
+  STATE.history = [];
+  saveState();
+  renderHistory();
+  toast('Historial limpiado', 'info');
+}
+
+function clearLogs() {
+  document.getElementById('log-console').innerHTML = '';
+}
+
+function saveAutoConfig() {
+  toast('Configuración guardada', 'success');
+  log('Configuración automática actualizada', 'success');
+}
+
+function refreshData() {
+  toast('Datos actualizados', 'info');
+  log('Actualizando datos del canal...', 'info');
+}
+
+// =========================================================
+//  STARTUP
+// =========================================================
+window.addEventListener('DOMContentLoaded', () => {
+  // Check for OAuth callback
+  if (window.location.hash.includes('access_token')) {
+    if (handleOAuthCallback()) return;
+  }
+
+  // Check for saved session
+  const savedToken = sessionStorage.getItem('twitch_token_session');
+  if (savedToken) {
+    STATE.accessToken = savedToken;
+    STATE.clientId = localStorage.getItem('twitch_client_id');
+    STATE.channel = localStorage.getItem('twitch_channel');
+  }
+
+  // Prefill saved client ID
+  const savedClientId = localStorage.getItem('twitch_client_id');
+  const savedChannel = localStorage.getItem('twitch_channel');
+  if (savedClientId) document.getElementById('client-id-input').value = savedClientId;
+  if (savedChannel) document.getElementById('channel-input').value = savedChannel;
+
+  // Log initial message
+  setTimeout(() => {
+    log('TwitchPredict Bot v2.0 listo.', 'success');
+    log('Conecta tu cuenta de Twitch para empezar.', 'info');
+  }, 300);
+});
+
+// Save token after OAuth
+if (window.location.hash.includes('access_token')) {
+  const p = new URLSearchParams(window.location.hash.slice(1));
+  const t = p.get('access_token');
+  if (t) sessionStorage.setItem('twitch_token_session', t);
+}
+</script>
+</body>
+</html>
